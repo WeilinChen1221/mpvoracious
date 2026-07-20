@@ -117,6 +117,7 @@ def test_health_records_claim_delivery_and_index(tmp_path: Path) -> None:
         assert "Capture Profile" in html
         assert "Linked Anki Note ID" in html
         assert "Resend Media" in html
+        assert 'attachShadow({mode: "open"})' in html
         assert ">Retry<" not in html
     finally:
         server.close()

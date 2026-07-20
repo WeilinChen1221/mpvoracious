@@ -102,7 +102,7 @@ def test_insertion_order_breaks_created_at_ties(
     assert [record["id"] for record in records(store)] == ["a-new", "z-old"]
 
 
-def test_claim_restricts_profile_and_stores_stable_targets(tmp_path: Path) -> None:
+def test_claim_prefers_profile_and_stores_stable_targets(tmp_path: Path) -> None:
     store = HistoryStore(tmp_path / "history.sqlite3")
     store.add_record(make_record("jp", profile="subs2srs"))
     store.add_record(make_record("en", profile="subs2srs_english"))
@@ -115,6 +115,31 @@ def test_claim_restricts_profile_and_stores_stable_targets(tmp_path: Path) -> No
     assert result["link"]["image_field"] == "Image"
     assert result["record"]["status"] == "matched_note"
     assert result["record"]["linked_note_ids"] == [1001]
+
+
+def test_claim_uses_a_unique_match_from_another_worker_profile(tmp_path: Path) -> None:
+    store = HistoryStore(tmp_path / "history.sqlite3")
+    store.add_record(make_record("captured", profile="capture_profile"))
+
+    first = claim(store, 1001, profile="worker_profile")
+    second = claim(store, 1002, profile="worker_profile")
+
+    assert first["status"] == "claimed"
+    assert first["record"]["id"] == "captured"
+    assert second["status"] == "claimed"
+    assert second["record"]["id"] == "captured"
+
+
+def test_claim_does_not_guess_between_cross_profile_matches(tmp_path: Path) -> None:
+    store = HistoryStore(tmp_path / "history.sqlite3")
+    store.add_record(make_record("first", profile="first_profile"))
+    store.add_record(make_record("second", profile="second_profile"))
+
+    result = claim(store, 1001, profile="worker_profile")
+
+    assert result == {"status": "ambiguous", "record": None, "link": None}
+    assert store.get_record("first")["status"] == "pending_note"
+    assert store.get_record("second")["status"] == "pending_note"
 
 
 def test_different_notes_have_independent_delivery_and_aggregate_status(

@@ -192,6 +192,20 @@ INDEX_HTML = """<!doctype html>
       return wrapper;
     }
 
+    function isolatedSentence(value) {
+      const sentence = document.createElement("p");
+      sentence.className = "sentence";
+      // Yomitan's default sentence scan ignores block layout and can otherwise
+      // continue into metadata or the next record when a subtitle has no final
+      // punctuation. An open shadow root is still scannable, but bounds the
+      // extracted {sentence} to this Mining History Record.
+      const root = sentence.attachShadow({mode: "open"});
+      const content = document.createElement("span");
+      content.textContent = value;
+      root.append(content);
+      return sentence;
+    }
+
     function metadata(record) {
       return [
         ["Status", statusDetail(record)],
@@ -221,10 +235,7 @@ INDEX_HTML = """<!doctype html>
       for (const record of records) {
         const article = document.createElement("article");
         article.dataset.status = record.status;
-        const sentence = document.createElement("p");
-        sentence.className = "sentence";
-        sentence.textContent = record.sentence;
-        article.append(sentence);
+        article.append(isolatedSentence(record.sentence));
         if (record.secondary) {
           const secondary = document.createElement("p");
           secondary.className = "secondary";

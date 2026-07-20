@@ -18,8 +18,14 @@ local function test()
     assert(checker.classify_claim({ status = "claimed", record = { id = "rec-1" } }) == "claimed")
     assert(checker.classify_claim({ status = "already_claimed" }) == "handled")
     assert(checker.classify_claim({ status = "unmatched" }) == "fallback")
+    assert(checker.classify_claim({ status = "ambiguous" }) == "retry")
     assert(checker.classify_claim(nil, "server unavailable") == "retry")
     assert(checker.classify_claim({ status = "unexpected" }) == "retry")
+
+    assert(checker.sentences_match('これは ペンです。', 'これはペンです。', { nuke_spaces = true }))
+    assert(checker.sentences_match('<b>これは</b>ペンです。', 'これはペンです。', { nuke_spaces = false }))
+    assert(not checker.sentences_match('正しい文', '別の文', { nuke_spaces = false }))
+    assert(not checker.sentences_match('', '別の文', { nuke_spaces = false }))
 
     local config = h.deep_copy(defaults.defaults)
     config.use_ffmpeg = false

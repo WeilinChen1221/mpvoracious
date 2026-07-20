@@ -626,20 +626,37 @@ class HistoryStore:
             ).fetchone()
             if claimed is not None:
                 return {"status": "already_claimed", "record": None, "link": None}
-            conditions = ["normalized_sentence = ?", "created_at >= ?"]
-            params: list[Any] = [normalized_sentence, cutoff]
+            record = None
             if profile:
-                conditions.append("profile = ?")
-                params.append(profile)
-            record = conn.execute(
-                f"""
-                SELECT * FROM records
-                WHERE {' AND '.join(conditions)}
-                ORDER BY created_at DESC, sequence DESC
-                LIMIT 1
-                """,
-                params,
-            ).fetchone()
+                # Prefer the Capture Profile used by this worker, but do not make
+                # its local profile name a hard ownership boundary. Separate mpv
+                # processes (or two equivalent profiles) can observe the same
+                # Anki note, while the record itself owns the media settings.
+                record = conn.execute(
+                    """
+                    SELECT * FROM records
+                    WHERE normalized_sentence = ?
+                        AND created_at >= ?
+                        AND profile = ?
+                    ORDER BY created_at DESC, sequence DESC
+                    LIMIT 1
+                    """,
+                    (normalized_sentence, cutoff, profile),
+                ).fetchone()
+            if record is None:
+                candidates = conn.execute(
+                    """
+                    SELECT * FROM records
+                    WHERE normalized_sentence = ? AND created_at >= ?
+                    ORDER BY created_at DESC, sequence DESC
+                    LIMIT 2
+                    """,
+                    (normalized_sentence, cutoff),
+                ).fetchall()
+                if profile and len(candidates) > 1:
+                    return {"status": "ambiguous", "record": None, "link": None}
+                if candidates:
+                    record = candidates[0]
             if record is None:
                 return {"status": "unmatched", "record": None, "link": None}
             conn.execute(

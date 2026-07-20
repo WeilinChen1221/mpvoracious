@@ -25,6 +25,13 @@ local function classify_claim(claim, error)
     return "retry"
 end
 
+local function sentences_match(first, second, config)
+    if h.is_empty(first) or h.is_empty(second) then
+        return false
+    end
+    return normalizer.normalize(first, config) == normalizer.normalize(second, config)
+end
+
 local function make_anki_new_note_checker()
     -- Once every X seconds, check if there's a new note.
     -- If a new note has been added, check if it matches the configured note type (see the config file):
@@ -109,6 +116,18 @@ local function make_anki_new_note_checker()
         return "handled"
     end
 
+    local function note_matches_current_sentence(note_fields)
+        if type(self.current_sentence_fn) ~= 'function' then
+            return false
+        end
+        local success, current_sentence = pcall(self.current_sentence_fn)
+        return success and sentences_match(
+                note_fields[self.config.sentence_field],
+                current_sentence,
+                self.config
+        )
+    end
+
     local function process_new_notes(note_ids, error)
         if not h.is_empty(error) and not h.is_substr(error, "isn't running") then
             mp.msg.error("failed to check new notes: " .. error)
@@ -127,8 +146,14 @@ local function make_anki_new_note_checker()
                 if not h.is_empty(note_fields) and note_fields[self.config.sentence_field] ~= nil and is_note_recent(note_id) and has_no_media(note_fields) then
                     local action = try_update_from_history(note_id, note_fields)
                     if action == "fallback" then
-                        -- Note matches our criteria, update it (just like pressing Ctrl+M does).
-                        table.insert(to_update, note_id)
+                        -- The legacy updater reads media and text from the current
+                        -- player. Never let a correlation miss append unrelated
+                        -- content to a note created from Mining History.
+                        if note_matches_current_sentence(note_fields) then
+                            table.insert(to_update, note_id)
+                        else
+                            should_ignore = false
+                        end
                     elseif action == "retry" then
                         should_ignore = false
                     end
@@ -173,13 +198,14 @@ local function make_anki_new_note_checker()
         msg.info("new note checker stopped.")
     end
 
-    local function init(ankiconnect, update_notes_fn, update_history_note_fn, history_controller, cfg_mgr)
+    local function init(ankiconnect, update_notes_fn, update_history_note_fn, history_controller, cfg_mgr, current_sentence_fn)
         cfg_mgr.fail_if_not_ready()
         self.ankiconnect = ankiconnect
         self.update_notes_fn = update_notes_fn
         self.update_history_note_fn = update_history_note_fn
         self.history_controller = history_controller
         self.config = cfg_mgr.config()
+        self.current_sentence_fn = current_sentence_fn
     end
 
     return {
@@ -192,4 +218,5 @@ end
 return {
     new = make_anki_new_note_checker,
     classify_claim = classify_claim,
+    sentences_match = sentences_match,
 }
