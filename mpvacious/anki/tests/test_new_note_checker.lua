@@ -85,6 +85,75 @@ local function test()
     assert(fields.SentKanji == nil)
     assert(fields.Notes == nil)
 
+    local history_update_fields
+    local history_update_finished = false
+    local history_config = h.deep_copy(config)
+    history_config.miscinfo_field = 'MiscInfo'
+    local history_ankiconnect = {
+        init_with_config = function() end,
+        get_media_dir_path_result = function() return '/tmp', nil end,
+        get_note_fields_result = function()
+            return { SentAudio = '', Image = '', MiscInfo = 'Dictionary note' }, 'found', nil
+        end,
+        replace_media = function(_, replacement_fields, on_finish)
+            history_update_fields = replacement_fields
+            on_finish(true, nil)
+        end,
+    }
+    local function completed_job(filename)
+        local job = { filename = filename }
+        job.on_finish = function(on_finish)
+            job.run_async = function() on_finish(true) end
+            return job
+        end
+        return job
+    end
+    local history_encoder = {
+        new = function()
+            return {
+                set_output_dir = function() end,
+                audio = { create_job = function() return completed_job('history.ogg') end },
+                snapshot = { create_job = function() return completed_job('history.avif') end },
+            }
+        end,
+    }
+    local history_exporter = require('anki.note_exporter').new {
+        ankiconnect_factory = { new = function() return history_ankiconnect end },
+    }
+    local history_cfg_mgr = {
+        fail_if_not_ready = function() end,
+        config = function() return history_config end,
+        resolve_profile = function() return history_config, nil end,
+    }
+    history_exporter.init(
+            history_ankiconnect,
+            {},
+            {},
+            history_encoder,
+            {},
+            history_cfg_mgr
+    )
+    history_exporter.update_note_from_history_record(
+            1001,
+            {
+                sentence = '文',
+                start_time = 1,
+                end_time = 2,
+                snapshot_time = 1.5,
+                video_path = '/captured/video.mkv',
+                filename = 'Captured Episode 03.mkv',
+                profile = 'subs2srs',
+                source_info = 'Captured EP03 (00m01s500ms)',
+            },
+            { audio_field = 'SentAudio', image_field = 'Image' },
+            function(success)
+                assert(success == true)
+                history_update_finished = true
+            end
+    )
+    assert(history_update_finished == true)
+    assert(history_update_fields.MiscInfo == 'Dictionary note<br>Captured EP03 (00m01s500ms)')
+
     local record_sub = exporter.history_subtitle {
         sentence = '文', start_time = 1, end_time = 2, snapshot_time = 1.5,
         video_path = '/captured/video.mkv', filename = 'captured.mkv',

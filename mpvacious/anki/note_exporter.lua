@@ -6,10 +6,12 @@ License: GNU GPL, version 3 or later; http://www.gnu.org/licenses/gpl.html
 local mp = require('mp')
 local h = require('helpers')
 local dec_counter = require('utils.dec_counter')
-local ankiconnect_factory = require('anki.ankiconnect')
+local default_ankiconnect_factory = require('anki.ankiconnect')
+local source_info = require('history.source_info')
 
-local function make_exporter()
+local function make_exporter(dependencies)
     local self = {}
+    local ankiconnect_factory = dependencies and dependencies.ankiconnect_factory or default_ankiconnect_factory
 
     local substitute_fmt = (function()
         local function substitute_filename(tag, filename)
@@ -401,6 +403,23 @@ local function make_exporter()
         return fields
     end
 
+    local function history_note_fields(config, stored_fields, record, audio_field, image_field, audio_filename, image_filename)
+        local fields = media_fields(config, audio_field, image_field, audio_filename, image_filename)
+        if config.miscinfo_enable == true and not h.is_empty(config.miscinfo_field) then
+            local captured_source_info = record.source_info
+            if h.is_empty(captured_source_info) then
+                captured_source_info = source_info.format(config, record)
+            end
+            local stored_source_info = h.table_get(stored_fields, config.miscinfo_field, '')
+            if config.append_media then
+                fields[config.miscinfo_field] = join_field_content(captured_source_info, stored_source_info)
+            else
+                fields[config.miscinfo_field] = join_field_content(stored_source_info, captured_source_info)
+            end
+        end
+        return fields
+    end
+
     local function create_history_media(runtime, record, on_finish)
         local sub = subtitle_from_history_record(record)
         if h.is_empty(sub.source_path) then
@@ -458,8 +477,10 @@ local function make_exporter()
             end
             runtime.ankiconnect.replace_media(
                     note_id,
-                    media_fields(
+                    history_note_fields(
                             runtime.config,
+                            note_fields,
+                            record,
                             link.audio_field,
                             link.image_field,
                             audio_filename,
