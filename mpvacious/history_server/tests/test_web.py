@@ -118,6 +118,8 @@ def test_health_records_claim_delivery_and_index(tmp_path: Path) -> None:
         assert "Linked Anki Note ID" in html
         assert "Resend Media" in html
         assert 'attachShadow({mode: "open"})' in html
+        assert "Load more" not in html
+        assert "loadMoreButton" not in html
         assert ">Retry<" not in html
     finally:
         server.close()
@@ -139,7 +141,7 @@ def test_claim_endpoint_reuses_record_and_rejects_duplicate_worker(tmp_path: Pat
         server.close()
 
 
-def test_filtered_records_and_cursor_validation(tmp_path: Path) -> None:
+def test_filtered_records_and_complete_listing(tmp_path: Path) -> None:
     server = WebTestServer(tmp_path / "history.sqlite3")
     try:
         for index in range(5):
@@ -150,20 +152,17 @@ def test_filtered_records_and_cursor_validation(tmp_path: Path) -> None:
             request_json(server, "/api/records", record)
 
         query = urllib.parse.urlencode(
-            [("source_info", "special"), ("subtitle", "needle"), ("profile", "subs2srs"), ("limit", "1")]
+            [("source_info", "special"), ("subtitle", "needle"), ("profile", "subs2srs")]
         )
         page = request_json(server, f"/api/records?{query}")
         assert [record["id"] for record in page["records"]] == ["rec-0"]
         assert page["profiles"] == ["english", "subs2srs"]
 
-        first = request_json(server, "/api/records?limit=2")
-        second = request_json(
-            server, "/api/records?" + urllib.parse.urlencode({"limit": 2, "cursor": first["next_cursor"]})
-        )
-        assert len(first["records"]) == len(second["records"]) == 2
+        listing = request_json(server, "/api/records")
+        assert len(listing["records"]) == 5
+        assert "next_cursor" not in listing
         assert request_error(server, "/api/records?status=wrong")[0] == 400
         assert request_error(server, "/api/records?note_id=abc")[0] == 400
-        assert request_error(server, "/api/records?cursor=bad")[0] == 400
     finally:
         server.close()
 

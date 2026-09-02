@@ -10,7 +10,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .store import (
     HistoryStore,
-    InvalidCursorError,
     InvalidStatusError,
     NoLinkedNotesError,
     StaleLeaseError,
@@ -145,7 +144,6 @@ INDEX_HTML = """<!doctype html>
       color: var(--danger);
     }
     .empty { color: var(--muted); }
-    #load-more { justify-self: center; }
     @media (prefers-reduced-motion: reduce) {
       button, .filters input, .filters select { transition: none; }
     }
@@ -205,7 +203,6 @@ INDEX_HTML = """<!doctype html>
   </header>
   <main>
     <section id="records" aria-live="polite"></section>
-    <button id="load-more" type="button" hidden>Load more</button>
   </main>
   <script>
     const recordsEl = document.querySelector("#records");
@@ -218,15 +215,12 @@ INDEX_HTML = """<!doctype html>
     const clearFiltersButton = document.querySelector("#clear-filters");
     const clearDoneButton = document.querySelector("#clear-done");
     const clearAllButton = document.querySelector("#clear-all");
-    const loadMoreButton = document.querySelector("#load-more");
     const statusLabels = {
       pending_note: "Waiting for note",
       matched_note: "Sending media",
       media_done: "Media ready",
       media_failed: "Media failed",
     };
-    let renderedRecords = [];
-    let nextCursor = null;
     let requestSerial = 0;
     let filterTimer = null;
 
@@ -248,14 +242,13 @@ INDEX_HTML = """<!doctype html>
       clearFiltersButton.title = active ? "Clear all filters" : "No filters applied";
     }
 
-    function queryParams(cursor) {
+    function queryParams() {
       const params = new URLSearchParams();
       for (const status of selectedValues(statusFilter)) params.append("status", status);
       for (const profile of selectedValues(profileFilter)) params.append("profile", profile);
       if (sourceFilter.value.trim()) params.set("source_info", sourceFilter.value.trim());
       if (subtitleFilter.value.trim()) params.set("subtitle", subtitleFilter.value.trim());
       if (noteFilter.value.trim()) params.set("note_id", noteFilter.value.trim());
-      if (cursor) params.set("cursor", cursor);
       return params;
     }
 
@@ -391,28 +384,21 @@ INDEX_HTML = """<!doctype html>
       }
     }
 
-    async function load(options = {}) {
-      const append = options.append === true;
+    async function load() {
       const serial = ++requestSerial;
-      const params = queryParams(append ? nextCursor : null);
+      const params = queryParams();
       const response = await fetch(`/api/records?${params.toString()}`);
       if (!response.ok || serial !== requestSerial) return;
       const payload = await response.json();
       if (serial !== requestSerial) return;
       updateProfiles(payload.profiles);
-      renderedRecords = append ? renderedRecords.concat(payload.records || []) : (payload.records || []);
-      nextCursor = payload.next_cursor || null;
-      loadMoreButton.hidden = !nextCursor;
-      render(renderedRecords);
+      render(payload.records || []);
     }
 
     function scheduleFilteredLoad() {
       clearTimeout(filterTimer);
       updateClearFiltersButton();
       requestSerial += 1;
-      renderedRecords = [];
-      nextCursor = null;
-      loadMoreButton.hidden = true;
       render([]);
       filterTimer = setTimeout(() => load(), 180);
     }
@@ -429,7 +415,6 @@ INDEX_HTML = """<!doctype html>
       updateClearFiltersButton();
       load();
     });
-    loadMoreButton.addEventListener("click", () => load({append: true}));
     clearDoneButton.addEventListener("click", async () => {
       if (clearDoneButton.disabled || !confirm("Clear all completed mining records?")) return;
       await fetch("/api/records/clear-done", {method: "POST"});
@@ -546,20 +531,14 @@ class HistoryRequestHandler(BaseHTTPRequestHandler):
         try:
             note_value = params.get("note_id", [""])[0]
             note_id = int(note_value) if note_value else None
-            limit_value = params.get("limit", ["200"])[0]
-            limit = int(limit_value)
-            cursor_value = params.get("cursor", [""])[0]
-            cursor = self.store.decode_cursor(cursor_value) if cursor_value else None
             page = self.store.list_records(
                 statuses=statuses,
                 source_info=source_info,
                 subtitle=subtitle,
                 profiles=profiles,
                 note_id=note_id,
-                limit=limit,
-                cursor=cursor,
             )
-        except (InvalidCursorError, InvalidStatusError, TypeError, ValueError) as exc:
+        except (InvalidStatusError, TypeError, ValueError) as exc:
             self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         self._send_json(page)

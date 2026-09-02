@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import base64
-import binascii
 import json
-import math
 import secrets
 import sqlite3
 import time
@@ -15,10 +12,6 @@ VALID_STATUSES = {"pending_note", "matched_note", "media_done", "media_failed"}
 
 
 class InvalidStatusError(ValueError):
-    pass
-
-
-class InvalidCursorError(ValueError):
     pass
 
 
@@ -63,31 +56,6 @@ class HistoryStore:
         conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         return conn
-
-    @staticmethod
-    def encode_cursor(created_at: float, sequence: int) -> str:
-        raw = json.dumps([created_at, sequence], separators=(",", ":")).encode("utf-8")
-        return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-    @staticmethod
-    def decode_cursor(cursor: str) -> tuple[float, int]:
-        try:
-            padded = cursor + "=" * (-len(cursor) % 4)
-            payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-            if (
-                not isinstance(payload, list)
-                or len(payload) != 2
-                or isinstance(payload[0], bool)
-                or isinstance(payload[1], bool)
-            ):
-                raise ValueError
-            created_at = float(payload[0])
-            sequence = int(payload[1])
-            if not math.isfinite(created_at) or sequence < 1:
-                raise ValueError
-            return created_at, sequence
-        except (binascii.Error, ValueError, TypeError, json.JSONDecodeError, UnicodeError) as exc:
-            raise InvalidCursorError("invalid cursor") from exc
 
     @staticmethod
     def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -516,16 +484,12 @@ class HistoryStore:
         subtitle: str = "",
         profiles: Iterable[str] = (),
         note_id: int | None = None,
-        limit: int = 200,
-        cursor: tuple[float, int] | None = None,
     ) -> dict[str, Any]:
         statuses = tuple(dict.fromkeys(statuses))
         profiles = tuple(dict.fromkeys(profiles))
         invalid_statuses = set(statuses) - VALID_STATUSES
         if invalid_statuses:
             raise InvalidStatusError(f"invalid status: {sorted(invalid_statuses)[0]}")
-        if not 1 <= limit <= 500:
-            raise ValueError("limit must be between 1 and 500")
         if note_id is not None and note_id <= 0:
             raise ValueError("note_id must be a positive integer")
 
@@ -553,9 +517,6 @@ class HistoryStore:
                 "WHERE nc.record_id = r.id AND nc.note_id = ?)"
             )
             params.append(note_id)
-        if cursor is not None:
-            conditions.append("(r.created_at < ? OR (r.created_at = ? AND r.sequence < ?))")
-            params.extend((cursor[0], cursor[0], cursor[1]))
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
 
         with self._connect() as conn:
@@ -566,16 +527,10 @@ class HistoryStore:
                 SELECT r.* FROM records r
                 {where}
                 ORDER BY r.created_at DESC, r.sequence DESC
-                LIMIT ?
                 """,
-                (*params, limit + 1),
+                params,
             ).fetchall()
-            has_more = len(rows) > limit
-            rows = rows[:limit]
             records = [self._record_from_row(conn, row) for row in rows]
-            next_cursor = None
-            if has_more and rows:
-                next_cursor = self.encode_cursor(rows[-1]["created_at"], rows[-1]["sequence"])
             available_profiles = [
                 row["profile"]
                 for row in conn.execute(
@@ -584,7 +539,6 @@ class HistoryStore:
             ]
         return {
             "records": records,
-            "next_cursor": next_cursor,
             "profiles": available_profiles,
         }
 

@@ -9,7 +9,6 @@ import pytest
 
 from history_server.store import (
     HistoryStore,
-    InvalidCursorError,
     InvalidStatusError,
     NoLinkedNotesError,
     StaleLeaseError,
@@ -102,6 +101,14 @@ def test_insertion_order_breaks_created_at_ties(
     assert [record["id"] for record in records(store)] == ["a-new", "z-old"]
 
 
+def test_list_records_returns_every_record(tmp_path: Path) -> None:
+    store = HistoryStore(tmp_path / "history.sqlite3")
+    for index in range(201):
+        store.add_record(make_record(f"rec-{index}"))
+
+    assert len(records(store)) == 201
+
+
 def test_claim_prefers_profile_and_stores_stable_targets(tmp_path: Path) -> None:
     store = HistoryStore(tmp_path / "history.sqlite3")
     store.add_record(make_record("jp", profile="subs2srs"))
@@ -184,7 +191,7 @@ def test_note_is_claimed_once_across_concurrent_workers(tmp_path: Path) -> None:
     ]
 
 
-def test_invalid_status_and_cursor_are_rejected(tmp_path: Path) -> None:
+def test_invalid_status_is_rejected(tmp_path: Path) -> None:
     store = HistoryStore(tmp_path / "history.sqlite3")
     store.add_record(make_record())
 
@@ -192,8 +199,6 @@ def test_invalid_status_and_cursor_are_rejected(tmp_path: Path) -> None:
         store.update_status("rec-1", "bad", 1001, "")
     with pytest.raises(InvalidStatusError):
         store.list_records(statuses=["bad"])
-    with pytest.raises(InvalidCursorError):
-        store.decode_cursor("not-a-cursor")
 
 
 def test_resend_coalesces_and_only_one_worker_leases(tmp_path: Path) -> None:
@@ -300,7 +305,7 @@ def test_confirmed_missing_note_outside_resend_recalculates_aggregate(tmp_path: 
     assert record["status"] == "pending_note"
 
 
-def test_filters_run_before_cursor_pagination_with_and_or_semantics(tmp_path: Path) -> None:
+def test_filters_use_and_or_semantics_and_listing_returns_all_records(tmp_path: Path) -> None:
     store = HistoryStore(tmp_path / "history.sqlite3")
     for index in range(8):
         record = make_record(
@@ -319,19 +324,10 @@ def test_filters_run_before_cursor_pagination_with_and_or_semantics(tmp_path: Pa
         subtitle="一致",
         profiles=["subs2srs", "english"],
         note_id=9001,
-        limit=2,
     )
     assert [record["id"] for record in page["records"]] == ["rec-0"]
 
-    first = store.list_records(limit=3)
-    second = store.list_records(
-        limit=3, cursor=store.decode_cursor(first["next_cursor"])
-    )
-    assert len(first["records"]) == 3
-    assert len(second["records"]) == 3
-    assert set(record["id"] for record in first["records"]).isdisjoint(
-        record["id"] for record in second["records"]
-    )
+    assert len(store.list_records()["records"]) == 8
 
 
 def test_schema_migration_preserves_records_and_claims(tmp_path: Path) -> None:
