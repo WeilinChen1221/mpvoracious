@@ -42,6 +42,8 @@ install: version
 	install -d "$(PREFIX)/scripts/$(PROJECT)/"
 	# Copy directory contents preserving attributes
 	cp -a -- "./$(SOURCE_DIR)/." "$(PREFIX)/scripts/$(PROJECT)/"
+	uv sync --locked --no-dev --project "$(PREFIX)/scripts/$(PROJECT)"
+	cat "$(PREFIX)/scripts/$(PROJECT)/pyproject.toml" "$(PREFIX)/scripts/$(PROJECT)/uv.lock" > "$(PREFIX)/scripts/$(PROJECT)/.venv/mpvoracious-ready"
 	if [ ! -f "$(PREFIX)/script-opts/$(PACKAGE).conf" ]; then \
 		install -Dm644 "$(EXAMPLE_CONFIG)" "$(PREFIX)/script-opts/$(PACKAGE).conf"; \
 	fi

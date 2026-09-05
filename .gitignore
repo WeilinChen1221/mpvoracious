@@ -3,6 +3,7 @@
 .worktrees
 *.zip
 *.html
+!mpvacious/history_server/assets/index.html
 *TODO*
 .DS_Store
 

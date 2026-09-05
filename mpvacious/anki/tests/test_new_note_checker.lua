@@ -91,7 +91,10 @@ local function test()
     history_config.miscinfo_field = 'MiscInfo'
     local history_ankiconnect = {
         init_with_config = function() end,
-        get_media_dir_path_result = function() return '/tmp', nil end,
+        get_media_dir_path_result = function(callback)
+            if callback then return callback('/tmp', nil) end
+            return '/tmp', nil
+        end,
         get_note_fields_result = function()
             return { SentAudio = '', Image = '', MiscInfo = 'Dictionary note' }, 'found', nil
         end,
@@ -153,6 +156,50 @@ local function test()
     )
     assert(history_update_finished == true)
     assert(history_update_fields.MiscInfo == 'Dictionary note<br>Captured EP03 (00m01s500ms)')
+
+    -- Mixed batches preserve initial-only Source Info and remain safe to replay.
+    local stored = {
+        [1001] = { SentAudio = '', Image = '', MiscInfo = 'Dictionary note' },
+        [1002] = { SentAudio = '', Image = '', MiscInfo = 'Leave this alone' },
+    }
+    local delivered = {}
+    history_ankiconnect.get_note_fields_result = function(id)
+        return h.deep_copy(stored[id]), 'found', nil
+    end
+    history_ankiconnect.get_notes_fields_async = function(_, callback)
+        callback(h.deep_copy(stored), nil)
+    end
+    history_ankiconnect.replace_media = function(id, replacement, done)
+        delivered[id] = replacement
+        for key, value in pairs(replacement) do stored[id][key] = value end
+        done(true, nil)
+    end
+    local delivery_record = {
+        sentence = '文', start_time = 1, end_time = 2, snapshot_time = 1.5,
+        video_path = '/captured/video.mkv', filename = 'video.mkv', profile = 'subs2srs',
+        source_info = 'Captured source',
+    }
+    local links = {
+        { note_id = 1001, audio_field = 'SentAudio', image_field = 'Image', initial_delivery = true },
+        { note_id = 1002, audio_field = 'SentAudio', image_field = 'Image', initial_delivery = false },
+    }
+    local results = 0
+    local delivery_callbacks = {
+        on_result = function(_, state) assert(state == 'done'); results = results + 1 end,
+        on_finish = function(error) assert(not error) end,
+    }
+    history_exporter.resend_history_media(delivery_record, links, delivery_callbacks)
+    assert(results == 2)
+    assert(delivered[1001].MiscInfo == 'Dictionary note<br>Captured source')
+    assert(delivered[1002].MiscInfo == nil and delivered[1002].SentKanji == nil)
+    history_exporter.resend_history_media(delivery_record, links, delivery_callbacks)
+    assert(stored[1001].MiscInfo == 'Dictionary note<br>Captured source')
+    history_exporter.resend_history_media(delivery_record, links, {
+        is_active = function() return false end,
+        on_result = function() error('lost lease must not write notes') end,
+        on_finish = function(error) assert(error == 'delivery lease was lost') end,
+    })
+    assert(results == 4)
 
     local record_sub = exporter.history_subtitle {
         sentence = '文', start_time = 1, end_time = 2, snapshot_time = 1.5,
@@ -235,6 +282,19 @@ local function test()
     assert(controller.resend_busy == false)
     assert(reported[1001] == 'done')
     assert(reported[1002] == 'failed')
+
+    -- A lost acknowledgement must leave the lease to expire, rather than settle
+    -- an initial delivery as failed and prevent the next worker from retrying.
+    controller.client.report_resend = function(_, _, _, _, _, completion)
+        completion(nil, 'connection lost')
+    end
+    finalized = false
+    controller.resend_busy = true
+    controller.process_resend_lease {
+        generation_id = 9, lease_token = 'lease-token-value',
+        record = { linked_notes = { {note_id = 1001}, {note_id = 1002} } },
+    }
+    assert(not finalized and not controller.resend_busy)
 end
 
 local success, error = pcall(test)

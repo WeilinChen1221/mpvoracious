@@ -76,6 +76,10 @@ APPLESCRIPT
 main() {
 	[[ -d $source_dir ]] || die "Directory does not exist: $source_dir"
 	source_dir="$(cd -- "$source_dir" && pwd -P)"
+	command -v uv >/dev/null 2>&1 || die "Missing dependency: uv"
+	echo "Preparing Mining History development environment..."
+	uv sync --locked --project "$source_dir"
+	cat "$source_dir/pyproject.toml" "$source_dir/uv.lock" > "$source_dir/.venv/mpvoracious-ready"
 	set_mpv_config_dir
 	mkdir -p -- "$mpv_config_dir/scripts" || die "Couldn't create mpv scripts directory."
 	echo "Removing existing installation..."

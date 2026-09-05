@@ -12,6 +12,8 @@ It keeps the original mpvacious media workflow, then adds a browser-based Mining
 
 The helper server is managed with `uv` and starts automatically when mpv loads, so you do not need to manually open any helper script.
 
+The installers prepare a reusable Python environment. ZIP installs prepare it on first use, with a setup message in mpv. Captures made during setup wait for the helper to become ready. Subsequent launches reuse that environment; changing `pyproject.toml` or `uv.lock` triggers setup again.
+
 ## Requirements
 
 - mpv v0.41.0 or newer
@@ -109,6 +111,10 @@ mpvoracious matches new Anki notes by normalizing the text in this sentence fiel
 5. Use Yomitan on the Mining History page to create Anki notes.
 6. Keep mpv and Anki running while mpvoracious matches the new notes and backfills media.
 
+Initial delivery and resend use the same persistent queue. If mpv closes during a delivery, another mpv session can resume unfinished work after its 30-second lease expires. Completed notes in that batch are not sent again. Initial delivery adds Source Info once; resends update only media fields.
+
+History matching saves scan progress per Anki destination and matching configuration. On restart it rescans an overlapping interval and checks stored note links to avoid duplicate work. The match window measures the time between capturing a sentence and creating the Anki note, so restarting mpv later does not invalidate an otherwise eligible match. On the first run, discovery starts with notes from the configured match window. The current-subtitle updater keeps its separate two-minute limit and does not backfill older unmatched notes.
+
 Mining History controls:
 
 - `Preview`: load the source video in mpv, seek to the saved timestamp, pause, and keep mpv on top.
@@ -140,6 +146,8 @@ mining_history_open_browser=yes
 mining_history_db=
 mining_history_match_window_minutes=120
 ```
+
+Startup failures appear in the mpv log and retry with a delay. Server startup tracebacks are saved in `.venv/history-server.log` inside the plugin directory. Autostart checks the helper's protocol version. When upgrading from an older helper, stop that helper process and restart mpv if the log reports an incompatible server. With `mining_history_autostart=no`, start a compatible helper manually.
 
 ## Common Key Bindings
 
@@ -177,6 +185,12 @@ This produces:
 .github/RELEASE/mpvoracious_v26.6.25.0.zip
 .github/RELEASE/subs2srs.conf
 ```
+
+## Development checks
+
+Run `bash scripts/test.sh` with uv, mpv, curl, and FFmpeg installed. It runs the Python database and HTTP tests and the Lua tests inside a headless mpv process. Tests use temporary databases and mocked Anki responses.
+
+The helper's browser assets live in `mpvacious/history_server/assets/`. They ship with both the Python wheel and the release ZIP; there is no frontend build step.
 
 ## License
 

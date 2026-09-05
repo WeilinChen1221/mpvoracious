@@ -10,7 +10,7 @@ prog=mpvoracious
 package=subs2srs
 zip_file=/tmp/${prog}.zip
 install_targets=("scripts/${prog}" "scripts/mpvacious" "scripts/${package}")
-dependencies=(curl unzip)
+dependencies=(curl unzip uv)
 mpv_config_dir=~/.config/mpv
 latest_version=v0.0.0
 
@@ -180,6 +180,10 @@ main() {
 	curl_with_retries -fLsS -o "$zip_file" "$zip_url" || abort "Couldn't download: $zip_url"
 	echo "Extracting archive..."
 	unzip -qod "$mpv_config_dir/scripts" "$zip_file" || abort "Couldn't extract: $zip_file"
+	echo "Preparing Mining History Python environment..."
+	local runtime_dir="$mpv_config_dir/scripts/$prog"
+	uv sync --locked --no-dev --project "$runtime_dir" || abort "Couldn't prepare the Python environment."
+	cat "$runtime_dir/pyproject.toml" "$runtime_dir/uv.lock" > "$runtime_dir/.venv/mpvoracious-ready" || abort "Couldn't save the Python environment marker."
 	echo "Deleting downloaded archive..."
 	rm -f -- "$zip_file" || echo "Couldn't delete: $zip_file"
 	echo "Deleting backup..."

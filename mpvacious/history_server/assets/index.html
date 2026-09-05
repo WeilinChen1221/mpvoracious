@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mpvoracious Mining History</title>
+  <link rel="stylesheet" href="/assets/history.css">
+</head>
+<body>
+  <header>
+    <div class="page-heading">
+      <h1>Mpvoracious Mining History</h1>
+      <div class="toolbar" role="group" aria-label="History actions">
+        <button id="clear-done" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+          Clear Done
+        </button>
+        <button id="clear-all" class="button-danger" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>
+          Clear All
+        </button>
+      </div>
+    </div>
+    <form id="filters" class="filters">
+      <div class="filter-bar">
+        <span class="filter-title">Filter history</span>
+        <button id="clear-filters" class="button-quiet" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+          Clear Filters
+        </button>
+      </div>
+      <div class="filter-grid">
+        <label>Record Status
+          <select id="status-filter" multiple>
+            <option value="pending_note">Waiting for note</option>
+            <option value="matched_note">Sending media</option>
+            <option value="media_done">Media ready</option>
+            <option value="media_failed">Media failed</option>
+          </select>
+        </label>
+        <label>Source Info
+          <input id="source-filter" type="search" autocomplete="off">
+        </label>
+        <label>Subtitle
+          <input id="subtitle-filter" type="search" autocomplete="off">
+        </label>
+        <label>Capture Profile
+          <select id="profile-filter" multiple></select>
+        </label>
+        <label>Linked Anki Note ID
+          <input id="note-filter" type="number" min="1" step="1" inputmode="numeric">
+        </label>
+      </div>
+    </form>
+  </header>
+  <main>
+    <section id="records" aria-live="polite"></section>
+  </main>
+  <script src="/assets/history.js" defer></script>
+</body>
+</html>

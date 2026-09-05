@@ -1,6 +1,11 @@
 # Install mpvoracious using Powershell on Windows.
 # Based on: https://github.com/tomasklaen/uosc/tree/b77c1f95a877979bd5acef63bad84b03275a18af/installers
 
+if (!(Get-Command uv -ErrorAction SilentlyContinue)) {
+    Write-Error "Missing dependency: uv. Install uv before running this installer."
+    Exit 1
+}
+
 # Fetch the latest version from GitHub API
 try {
     $LatestRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/WeilinChen1221/mpvoracious/releases/latest" -ErrorAction Stop
@@ -136,6 +141,17 @@ catch {
 	Abort("Couldn't extract: $ZipFile")
 }
 Write-Output "Deleting archive..."
+Write-Output "Preparing Mining History Python environment..."
+$RuntimeDir = "$MpvScriptsDir/mpvoracious"
+try {
+    & uv sync --locked --no-dev --project $RuntimeDir
+    if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
+    $RuntimeMarker = [IO.File]::ReadAllBytes("$RuntimeDir/pyproject.toml") + [IO.File]::ReadAllBytes("$RuntimeDir/uv.lock")
+    [IO.File]::WriteAllBytes("$RuntimeDir/.venv/mpvoracious-ready", [byte[]]$RuntimeMarker)
+}
+catch {
+    Abort("Couldn't prepare the Python environment: $_")
+}
 DeleteIfExists($ZipFile)
 Write-Output "Deleting backup..."
 DeleteIfExists($BackupDir)
