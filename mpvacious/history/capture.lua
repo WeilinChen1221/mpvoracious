@@ -13,19 +13,29 @@ local function new(cfg_mgr, subs_observer)
     end
 
     function self.current_record()
+        if mp.get_property('current-tracks/sub/codec') == 'hdmv_pgs_subtitle' then
+            return nil, "PGS bitmap subtitles can't be mined. Select a text subtitle track."
+        end
         local primary = Subtitle:now()
         if h.is_empty(primary) then
             return nil, "There's no visible subtitle."
         end
-        local secondary = Subtitle:now('secondary')
+        if h.is_empty(primary.text) then
+            return nil, "The current subtitle has no text to mine."
+        end
         local sentence = subs_observer.clipboard_prepare(primary.text)
         local config = cfg_mgr.config()
+        local normalized_sentence = normalizer.normalize(sentence, config)
+        if h.remove_leading_trailing_spaces(normalized_sentence) == '' then
+            return nil, "The current subtitle has no text to mine."
+        end
+        local secondary = Subtitle:now('secondary')
         local audio_track = h.get_active_track('audio')
         local video_track = h.get_active_track('video')
         local record = {
             id = make_id(primary),
             sentence = sentence,
-            normalized_sentence = normalizer.normalize(sentence, config),
+            normalized_sentence = normalized_sentence,
             secondary = secondary and secondary.text or '',
             start_time = primary.start,
             end_time = primary['end'],

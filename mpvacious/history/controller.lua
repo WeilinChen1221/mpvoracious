@@ -95,11 +95,11 @@ local function new()
         if not self.enabled() then
             return h.notify("Mining history is disabled.", "info", 2)
         end
-        self.start_preview_timer()
         local record, error = self.capture.current_record()
         if error then
             return h.notify(error, "warn", 2)
         end
+        self.start_preview_timer()
         self.server_process.ensure_running(function(ok, startup_error)
             if not ok then
                 return h.notify('Mining history failed: ' .. tostring(startup_error), 'error', 5)
