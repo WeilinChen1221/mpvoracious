@@ -10,9 +10,9 @@ It keeps the original mpvacious media workflow, then adds a browser-based Mining
 - mpvoracious matches those notes in the background and adds the corresponding screenshot and audio clip later.
 - Preview sources, resend media, filter the complete history, delete records, clear completed records, or clear all records from the Mining History page.
 
-The helper server is managed with `uv` and starts automatically when mpv loads, so you do not need to manually open any helper script.
+mpvoracious starts the Mining History server automatically when mpv loads the first file. The server runs independently and does not inherit mpv's open media files.
 
-The installers prepare a reusable Python environment. ZIP installs prepare it on first use, with a setup message in mpv. Captures made during setup wait for the helper to become ready. Subsequent launches reuse that environment; changing `pyproject.toml` or `uv.lock` triggers setup again.
+The installers use `uv` to prepare a reusable Python environment. ZIP installs prepare it on first use, with a setup message in mpv. Captures made during setup wait for the helper to become ready. Subsequent launches reuse the environment until `pyproject.toml` or `uv.lock` changes.
 
 ## Requirements
 
@@ -148,6 +148,8 @@ mining_history_match_window_minutes=120
 ```
 
 Startup failures appear in the mpv log and retry with a delay. Server startup tracebacks are saved in `.venv/history-server.log` inside the plugin directory. Autostart checks the helper's protocol version. When upgrading from an older helper, stop that helper process and restart mpv if the log reports an incompatible server. With `mining_history_autostart=no`, start a compatible helper manually.
+
+If an older helper still holds the first video open after an upgrade, close all mpv windows and stop the old mpvoracious helper once. Look for `-m history_server` and the mpvoracious plugin path in its command line. The next time you open a video, mpv starts the updated helper.
 
 ## Common Key Bindings
 
