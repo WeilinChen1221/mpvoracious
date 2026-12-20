@@ -27,11 +27,14 @@ local function test()
     local launches = 0
     local launched
     local launch_status = 0
-    h.subprocess = function(o) setup = o end
-    h.subprocess_detached = function(o)
+    h.subprocess = function(o)
+        if o.args[2] == 'sync' then
+            setup = o
+            return
+        end
         launches = launches + 1
         launched = o.args
-        return { status = launch_status }
+        o.completion_fn(true, { status = launch_status, stderr = 'launch failed' })
     end
     package.loaded['encoder.executables'] = { find_exec = function() return '/mock/uv' end }
     package.loaded['history.server_process'] = nil
@@ -61,8 +64,11 @@ local function test()
     assert(launches == 0)
     setup.completion_fn(true, { status = 0 })
     assert(files['/mock/.venv/mpvoracious-ready'] == 'projectlock')
-    assert(launches == 1 and h.contains(launched, '--no-sync'))
-    assert(not h.contains(launched, '--isolated'))
+    assert(launches == 1)
+    local python = h.is_win() and '.venv/Scripts/python.exe' or '.venv/bin/python'
+    assert(launched[1] == utils.join_path('/mock', python))
+    assert(launched[2] == '-I' and launched[3] == '-m' and launched[4] == 'history_server.launch')
+    assert(h.contains(launched, '--db') and h.contains(launched, '/mock/db'))
     health(false)
     assert(completed == 0)
     table.remove(timers, 1)()

@@ -17,6 +17,7 @@ local function new(cfg_mgr, client)
     local failures = 0
     local started_at
     local plugin_dir = h.find_mpvacious_dir()
+    local interpreter = utils.join_path(plugin_dir, h.is_win() and '.venv/Scripts/python.exe' or '.venv/bin/python')
     local marker = utils.join_path(plugin_dir, '.venv/mpvoracious-ready')
     local log_path = utils.join_path(plugin_dir, '.venv/history-server.log')
 
@@ -55,24 +56,29 @@ local function new(cfg_mgr, client)
             return finish(false, 'History autostart requires an http://host:port URL.')
         end
         local args = {
-            executables.find_exec('uv'), 'run', '--no-sync', '--project', plugin_dir,
-            'python', '-m', 'history_server', '--host', host,
+            interpreter, '-I', '-m', 'history_server.launch', '--host', host,
             '--port', port ~= '' and port or '44765', '--log-file', log_path,
         }
         local db_path = cfg_mgr.query('mining_history_db')
         if not h.is_empty(db_path) then
             args = h.join_lists(args, { '--db', db_path })
         end
-        local result = h.subprocess_detached { args = args, suppress_log = true }
-        if type(result) ~= 'table' or result.status ~= 0 then
-            return finish(false, 'Could not launch history server: ' .. tostring(result and result.error_string or 'uv unavailable'))
-        end
-        started_at = mp.get_time()
-        poll_ready()
+        h.subprocess {
+            args = args,
+            suppress_log = true,
+            completion_fn = function(success, result, error)
+                if not success or not result or result.status ~= 0 then
+                    local detail = result and result.stderr
+                    if h.is_empty(detail) then detail = error or (result and result.error_string) end
+                    return finish(false, 'Could not launch history server: ' .. tostring(detail))
+                end
+                started_at = mp.get_time()
+                poll_ready()
+            end,
+        }
     end
 
     local function prepare()
-        local interpreter = utils.join_path(plugin_dir, h.is_win() and '.venv/Scripts/python.exe' or '.venv/bin/python')
         if read_file(marker) == fingerprint() and utils.file_info(interpreter) then
             return launch()
         end
